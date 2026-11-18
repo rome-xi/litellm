@@ -41,12 +41,14 @@ from litellm.litellm_core_utils.token_counter import (
     _get_tiktoken_count_function,
     _resolve_exact_count,
     calculate_img_tokens,
+    calculate_tiles_needed,
     estimate_image_tokens,
     has_only_text_content,
     high_detail_image_token_upper_bound,
     is_openai_model,
     messages_reach_token_count,
     offload_token_count,
+    resize_image_high_res,
 )
 from litellm.litellm_core_utils.token_counter import token_counter as token_counter_new
 from litellm.llms.anthropic.messages.adapters.transformation import LiteLLMAnthropicMessagesAdapter
@@ -3329,6 +3331,33 @@ def test_messages_reach_token_count_prices_pdf_pages_like_token_counter():
     )
     assert messages_reach_token_count(model="azure/gpt-5.6-sol", messages=messages, threshold=total) is True
     assert messages_reach_token_count(model="azure/gpt-5.6-sol", messages=messages, threshold=total + 1) is False
+
+
+@pytest.mark.parametrize(
+    ("width", "height", "expected_size", "expected_tiles"),
+    [
+        pytest.param(1000, 700, (1000, 700), 4, id="landscape-short-side-under-limit"),
+        pytest.param(700, 1000, (700, 1000), 4, id="portrait-short-side-under-limit"),
+        pytest.param(640, 480, (640, 480), 2, id="both-sides-within-short-side-limit"),
+        pytest.param(768, 768, (768, 768), 4, id="both-sides-equal-short-side-limit"),
+        pytest.param(1600, 1200, (1024, 768), 4, id="landscape-short-side-over-limit-scales-down"),
+        pytest.param(1200, 1600, (768, 1024), 4, id="portrait-short-side-over-limit-scales-down"),
+        pytest.param(4000, 1000, (2000, 500), 4, id="long-side-capped-after-short-side-scale-down"),
+        pytest.param(3000, 700, (2000, 466), 4, id="long-side-capped-without-scaling-short-side-up"),
+        pytest.param(700, 3000, (466, 2000), 4, id="portrait-long-side-capped-without-scaling-short-side-up"),
+    ],
+)
+def test_resize_image_high_res_never_scales_the_short_side_up(
+    width: int,
+    height: int,
+    expected_size: tuple[int, int],
+    expected_tiles: int,
+) -> None:
+    resized_width, resized_height = resize_image_high_res(width=width, height=height)
+
+    assert (resized_width, resized_height) == expected_size
+    assert calculate_tiles_needed(resized_width=resized_width, resized_height=resized_height) == expected_tiles
+    assert min(resized_width, resized_height) <= min(width, height)
 
 
 def _png_data_url(width: int, height: int) -> str:

@@ -177,8 +177,8 @@ def resize_image_high_res(
     max_short_side: Final = MAX_SHORT_SIDE_FOR_IMAGE_HIGH_RES
     max_long_side: Final = MAX_LONG_SIDE_FOR_IMAGE_HIGH_RES
 
-    # Return early if no resizing is needed
-    if width <= MAX_SHORT_SIDE_FOR_IMAGE_HIGH_RES and height <= MAX_SHORT_SIDE_FOR_IMAGE_HIGH_RES:
+    # Short side is only scaled down. Skip when it is already within the limit and the long side needs no cap.
+    if min(width, height) <= max_short_side and max(width, height) <= max_long_side:
         return width, height
 
     # Determine the longer and shorter sides
